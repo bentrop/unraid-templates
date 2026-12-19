@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>
+    Open-source Unraid community apps and plugins maintained by bentrop under the MIT license:
+    - Gemini Unraid Manager &amp; Guardian (unofficial community port of mygrexit/claude-unraid-manager; not affiliated with or endorsed by Google LLC or Lime Technology)
+    - VeraCrypt Mount (Unraid plugin for unlocking and mounting VeraCrypt/TrueCrypt volumes)
+    Support is handled via each project's linked GitHub Issues tracker or Unraid forum thread.
+  </Profile>
+  <Icon>https://avatars.githubusercontent.com/u/11819076?v=4</Icon>
+  <WebPage>https://github.com/bentrop/unraid-templates</WebPage>
+</CommunityApplications>
