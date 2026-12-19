@@ -1,0 +1,96 @@
+name: Sync templates
+
+on:
+  schedule:
+    - cron: "0 */6 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: sync-templates
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout unraid-templates
+        uses: actions/checkout@v4
+
+      - name: Fetch and normalize upstream templates
+        run: |
+          python3 - <<'PY'
+          import os
+          import re
+          import urllib.request
+          import xml.etree.ElementTree as ET
+
+          DOCKER_SOURCES = [
+              (
+                  "https://raw.githubusercontent.com/bentrop/gemini-unraid-manager/main/templates/gemini-unraid-manager.xml",
+                  "templates/gemini-unraid-manager.xml",
+              ),
+              (
+                  "https://raw.githubusercontent.com/bentrop/gemini-unraid-manager/main/templates/gemini-unraid-manager-guardian.xml",
+                  "templates/gemini-unraid-manager-guardian.xml",
+              ),
+          ]
+
+          PLUGIN_SOURCES = [
+              (
+                  "https://raw.githubusercontent.com/bentrop/unraid-veracrypt-mount/main/plugins/veracrypt.mount.xml",
+                  "plugins/veracrypt.mount.xml",
+              ),
+          ]
+
+          def fetch(url: str) -> str:
+              req = urllib.request.Request(url, headers={"User-Agent": "bentrop-unraid-templates-sync"})
+              with urllib.request.urlopen(req, timeout=30) as resp:
+                  return resp.read().decode("utf-8").replace("\r\n", "\n")
+
+          os.makedirs("templates", exist_ok=True)
+          os.makedirs("plugins", exist_ok=True)
+
+          for src_url, dest in DOCKER_SOURCES:
+              raw = fetch(src_url)
+              new_turl = f"https://raw.githubusercontent.com/bentrop/unraid-templates/main/{dest}"
+              updated, count = re.subn(
+                  r"<TemplateURL>[^<]*</TemplateURL>",
+                  f"<TemplateURL>{new_turl}</TemplateURL>",
+                  raw,
+                  count=1,
+              )
+              assert count == 1, f"{dest}: missing <TemplateURL> tag"
+              root = ET.fromstring(updated)
+              assert root.tag == "Container", f"{dest}: expected <Container> root"
+              with open(dest, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(updated)
+              print(f"Synced Docker template: {dest}")
+
+          for src_url, dest in PLUGIN_SOURCES:
+              raw = fetch(src_url)
+              root = ET.fromstring(raw)
+              assert root.tag == "Plugin", f"{dest}: expected <Plugin> root"
+              with open(dest, "w", encoding="utf-8", newline="\n") as f:
+                  f.write(raw)
+              print(f"Synced Plugin template: {dest}")
+
+          ca_root = ET.parse("ca_profile.xml").getroot()
+          assert ca_root.tag == "CommunityApplications", "ca_profile.xml invalid root"
+          assert (ca_root.findtext("Profile") or "").strip(), "ca_profile.xml empty <Profile>"
+          print("All templates & ca_profile.xml validated OK")
+          PY
+
+      - name: Commit and push changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add templates/ plugins/
+          if git diff --cached --quiet; then
+            echo "No template changes detected."
+            exit 0
+          fi
+          git commit -m "chore: sync upstream Unraid templates"
+          git push origin HEAD:main
